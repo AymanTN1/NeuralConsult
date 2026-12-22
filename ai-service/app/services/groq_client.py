@@ -10,7 +10,7 @@ import httpx
 class GroqClient:
     def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None) -> None:
         self.api_key = api_key or os.getenv("GROQ_API_KEY")
-        self.model = model or os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+        self.model = model or os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
         self.base_url = os.getenv("GROQ_API_BASE_URL", "https://api.groq.com/openai/v1")
 
     def is_configured(self) -> bool:

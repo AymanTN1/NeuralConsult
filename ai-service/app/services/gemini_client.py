@@ -11,7 +11,7 @@ import httpx
 class GeminiClient:
     def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None) -> None:
         self.api_key = api_key or os.getenv("GEMINI_API_KEY")
-        self.model = model or os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+        self.model = model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
         self.base_url = os.getenv("GEMINI_API_BASE_URL", "https://generativelanguage.googleapis.com")
 
     def is_configured(self) -> bool:

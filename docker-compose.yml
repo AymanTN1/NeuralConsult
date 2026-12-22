@@ -25,10 +25,15 @@ services:
       dockerfile: docker/ai.Dockerfile
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
-      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      GROQ_MODEL: ${GROQ_MODEL:-qwen/qwen3.8-27b}
       RAG_VECTOR_ENDPOINT: ${RAG_VECTOR_ENDPOINT:-}
+      MEDICAL_DOCS_PATH: /app/medical_docs
+      RAG_VECTOR_DIR: /app/knowledge_db
+    volumes:
+      - chroma_data:/app/knowledge_db
     ports:
       - "8000:8000"
     healthcheck:
@@ -88,4 +93,5 @@ services:
 
 volumes:
   db_data:
+  chroma_data:
 

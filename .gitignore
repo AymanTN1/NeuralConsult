@@ -43,3 +43,8 @@ remove_filters.js
 final_css_overrides.js
 update_app.js
 antigravity_chat_history.md
+
+# RAG local data
+knowledge_db/
+chroma_db/
+.pytest_cache/

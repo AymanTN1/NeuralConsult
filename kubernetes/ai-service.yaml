@@ -34,9 +34,19 @@ spec:
                 secretKeyRef:
                   name: ai-secrets
                   key: groq-api-key
+            - name: GEMINI_MODEL
+              value: "gemini-3.5-flash-lite"
+            - name: GEMINI_EMBEDDING_MODEL
+              value: "gemini-embedding-001"
+            - name: GROQ_MODEL
+              value: "qwen/qwen3.8-27b"
+            - name: MEDICAL_DOCS_PATH
+              value: "/app/medical_docs"
+            - name: RAG_VECTOR_DIR
+              value: "/app/knowledge_db"
           volumeMounts:
             - name: chroma-storage
-              mountPath: /app/chroma_db
+              mountPath: /app/knowledge_db
           resources:
             limits:
               cpu: "1000m"
@@ -46,13 +56,13 @@ spec:
               memory: "512Mi"
           livenessProbe:
             httpGet:
-              path: /health
+              path: /api/health
               port: 8000
             initialDelaySeconds: 30
             periodSeconds: 20
           readinessProbe:
             httpGet:
-              path: /health
+              path: /api/health
               port: 8000
             initialDelaySeconds: 15
             periodSeconds: 10

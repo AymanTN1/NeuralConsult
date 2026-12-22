@@ -5,22 +5,34 @@ Conversation states:
   CLARIFYING  → AI asks a clarifying question (always shows which sources will be searched)
   DONE        → Results ready with synthesized reply + all sources cited
 
+Retrieval strategy (hybrid multi-source RAG):
+  1. Chroma semantic search over indexed medical PDFs (Gemini embeddings)
+  2. Lexical keyword search over the same local PDF chunks (accent-normalised)
+  3. Live PubMed search in English (NCBI E-utilities)
+
+Then the LLM synthesises an answer with numeric citations [1], [2]...
+and the service filters the returned sources to only those cited.
+
 RULE: Every reply MUST be accompanied by its sources.
 """
 from __future__ import annotations
 
+import asyncio
 import json
-from typing import Any, Dict, List
+import re
+from typing import Any, Dict, List, Tuple
 
 from app.services.llm_client import DefaultLlmClient
-from app.services.medical_scraper import scrape_all, search_pubmed
+from app.services.medical_scraper import retrieve_hybrid, scrape_all
 
 
 # Sources that will always be searched — shown to the doctor upfront
 AVAILABLE_SOURCES = [
-    {"name": "Guide Marocain du Sevrage Tabagique", "type": "PDF local", "url": None},
-    {"name": "Dossier de Tabacologie (INPES)", "type": "PDF local", "url": None},
+    {"name": "Guide marocain du Sevrage Tabagique", "type": "PDF local", "url": None},
     {"name": "WHO Guideline for Tobacco Cessation", "type": "PDF local", "url": None},
+    {"name": "Dossier de Tabacologie (INPES)", "type": "PDF local", "url": None},
+    {"name": "Dossier de Tabacologie", "type": "PDF local", "url": None},
+    {"name": "Test HAD", "type": "PDF local", "url": None},
     {"name": "PubMed / NCBI", "type": "Base scientifique", "url": "https://pubmed.ncbi.nlm.nih.gov"},
 ]
 
@@ -50,6 +62,35 @@ Chaque numéro [x] doit correspondre à l'ID de la source dans la liste fournie.
 """
 
 
+CITATION_PATTERN = re.compile(r"\[\s*([\d\s,;]+)\s*\]")
+
+
+def _extract_cited_ids(text: str) -> List[int]:
+    """Extract numeric citation IDs from [1], [2, 3] or [1; 3] markers."""
+    cited: set[int] = set()
+    for group in CITATION_PATTERN.findall(text or ""):
+        for match in re.findall(r"\d+", group):
+            cited.add(int(match))
+    return sorted(cited)
+
+
+def _select_cited_results(
+    synthesis: str,
+    results: List[Dict[str, Any]],
+) -> Tuple[List[Dict[str, Any]], List[int]]:
+    """Keep only results explicitly cited by the LLM.
+
+    Invalid/hallucinated IDs are ignored. If no valid citation is found, fall
+    back to the top results so the doctor still receives traceable sources.
+    """
+    valid_ids = {r.get("id") for r in results if r.get("id") is not None}
+    cited_ids = [cid for cid in _extract_cited_ids(synthesis) if cid in valid_ids]
+    if cited_ids:
+        cited_set = set(cited_ids)
+        return [r for r in results if r.get("id") in cited_set], cited_ids
+    return results[:8], []
+
+
 def _build_user_prompt(doctor_message: str, conversation_history: List[Dict[str, str]]) -> str:
     history_str = json.dumps(conversation_history, ensure_ascii=False, indent=2)
     return (
@@ -69,7 +110,12 @@ def _build_synthesis_prompt(query: str, results: List[Dict[str, Any]]) -> str:
     """Build synthesis prompt that forces numeric [ID] citations."""
     sources_text = ""
     for r in results:
-        sources_text += f"ID: [{r.get('id')}]\nSource: {r.get('source')}\nType: {r.get('source_type')}\nContenu: {r.get('content')}\n---\n"
+        sources_text += (
+            f"ID: [{r.get('id')}]\n"
+            f"Source: {r.get('source')}\n"
+            f"Type: {r.get('source_type')}\n"
+            f"Contenu: {r.get('content')}\n---\n"
+        )
 
     return (
         f"Question du médecin : {query}\n\n"
@@ -97,7 +143,8 @@ class ClinicalRagChatService:
     ) -> Dict[str, Any]:
         """
         Process one turn. Returns:
-          reply, status, results (always non-empty when DONE), model_name
+          reply, status, results (always non-empty when DONE), model_name,
+          retrieval_mode, citations
         """
         if not self.llm.is_configured():
             return await self._fallback(doctor_message)
@@ -113,32 +160,30 @@ class ClinicalRagChatService:
 
         ready = bool(raw.get("ready_to_search"))
         reply = str(raw.get("reply") or "").strip()
-        q_fr  = raw.get("search_query_fr") or ""
-        q_en  = raw.get("search_query_en") or ""
+        q_fr = raw.get("search_query_fr") or ""
+        q_en = raw.get("search_query_en") or ""
 
         if not ready:
             # CLARIFYING: show AI reply + list of sources that WILL be searched
             return {
                 "reply": reply,
                 "status": "CLARIFYING",
-                "results": AVAILABLE_SOURCES,   # always show available sources
+                "results": AVAILABLE_SOURCES,
                 "model_name": f"{self.llm.provider}:{self.llm.model}",
+                "retrieval_mode": "pending",
+                "citations": [],
             }
 
-        # ── SEARCH phase ──────────────────────────────────────────────
+        # ── RETRIEVAL phase: semantic + lexical PDFs + PubMed ─────────
         combined_query_fr = q_fr or doctor_message
         combined_query_en = q_en or doctor_message
 
-        # Search local PDFs (French query)
-        raw_results = scrape_all(combined_query_fr)
-
-        # Merge English PubMed results (avoids duplicates by URL)
-        pubmed_en = search_pubmed(combined_query_en, max_results=4)
-        existing_urls = {r.get("url") for r in raw_results}
-        for r in pubmed_en:
-            if r.get("url") not in existing_urls:
-                raw_results.append(r)
-                existing_urls.add(r.get("url"))
+        raw_results = await asyncio.to_thread(
+            retrieve_hybrid,
+            combined_query_fr,
+            combined_query_en,
+            10,
+        )
 
         # Ensure every result has a proper source label and an ID
         max_id = max((r.get("id") or 0) for r in raw_results) if raw_results else 0
@@ -158,31 +203,20 @@ class ClinicalRagChatService:
                     "Essayez de reformuler avec des termes médicaux plus précis ou en anglais."
                 ),
                 "status": "DONE",
-                "results": AVAILABLE_SOURCES,   # show which sources were checked
+                "results": AVAILABLE_SOURCES,
                 "model_name": f"{self.llm.provider}:{self.llm.model}",
+                "retrieval_mode": "hybrid-vector-keyword-pubmed",
+                "citations": [],
             }
 
         # ── SYNTHESIZE phase: LLM must cite sources explicitly ─────────
         try:
             synthesis = await self.llm.generate_text(
                 system_prompt=SYNTHESIS_SYSTEM,
-                user_prompt=_build_synthesis_prompt(combined_query_fr, raw_results),
+                user_prompt=_build_synthesis_prompt(doctor_message, raw_results),
                 temperature=0.15,
             )
-            
-            import re
-            # Extract cited IDs, e.g. [1], [2], [1, 3]
-            cited_ids_str = re.findall(r'\[\s*([\d\s,]+)\s*\]', synthesis)
-            cited_ids = set()
-            for group in cited_ids_str:
-                for match in re.findall(r'\d+', group):
-                    cited_ids.add(int(match))
-            
-            if cited_ids:
-                final_results = [r for r in raw_results if r.get("id") in cited_ids]
-            else:
-                final_results = raw_results[:8]
-                
+            final_results, cited_ids = _select_cited_results(synthesis, raw_results)
         except Exception:
             # Fallback: build manual reply listing sources
             source_names = list({r.get("source", "?") for r in raw_results})
@@ -192,17 +226,20 @@ class ClinicalRagChatService:
                 + ".\nConsultez les extraits ci-dessous pour les détails."
             )
             final_results = raw_results[:8]
+            cited_ids = []
 
         return {
             "reply": synthesis,
             "status": "DONE",
             "results": final_results,
             "model_name": f"{self.llm.provider}:{self.llm.model}",
+            "retrieval_mode": "hybrid-vector-keyword-pubmed",
+            "citations": cited_ids,
         }
 
     async def _fallback(self, doctor_message: str) -> Dict[str, Any]:
-        """Fallback: scrape directly without LLM, always show sources."""
-        raw_results = scrape_all(doctor_message)
+        """Fallback: retrieve directly without LLM, always show sources."""
+        raw_results = await asyncio.to_thread(scrape_all, doctor_message)
         if raw_results:
             source_names = list({r.get("source", "?") for r in raw_results})
             reply = (
@@ -217,4 +254,6 @@ class ClinicalRagChatService:
             "status": "DONE",
             "results": raw_results or AVAILABLE_SOURCES,
             "model_name": "fallback-scraper",
+            "retrieval_mode": "fallback-hybrid",
+            "citations": [],
         }

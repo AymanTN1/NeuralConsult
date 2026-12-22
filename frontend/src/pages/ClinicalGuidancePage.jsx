@@ -175,7 +175,7 @@ const ClinicalGuidancePage = () => {
       const { data } = await api.post('/api/clinical-guidance/rag/chat', {
         doctor_message: text,
         conversation_history: getHistory(),
-      });
+      }, { timeout: 120000 });
 
       const aiMsg = {
         role:    'ai',

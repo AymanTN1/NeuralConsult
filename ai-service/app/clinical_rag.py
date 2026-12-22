@@ -23,6 +23,8 @@ class RagResult(BaseModel):
     type: str | None = None
     url: str | None = None
     id: int | None = None
+    page: int | None = None
+    retrieval: str | None = None
 
 
 class RagChatResponse(BaseModel):
@@ -30,6 +32,8 @@ class RagChatResponse(BaseModel):
     status: str  # CLARIFYING | DONE
     results: List[RagResult] = Field(default_factory=list)
     model_name: str
+    retrieval_mode: str | None = None
+    citations: List[int] = Field(default_factory=list)
 
 
 @router.post("/chat", response_model=RagChatResponse)
@@ -44,4 +48,6 @@ async def chat(payload: RagChatRequest) -> RagChatResponse:
         status=result["status"],
         results=[RagResult(**r) for r in result.get("results", [])],
         model_name=result["model_name"],
+        retrieval_mode=result.get("retrieval_mode"),
+        citations=result.get("citations", []),
     )
