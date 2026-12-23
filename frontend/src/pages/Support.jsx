@@ -306,7 +306,7 @@ const Support = () => {
           message: selectedSosPrompt,
           emergencyMode: true,
           preferredLanguage: supportLanguage
-        });
+        }, { timeout: 120000 });
         setConversation(data);
         setMessage({ type: "success", text: "🚨 Mode SOS activé : L'IA vous accompagne immédiatement sur la vague de craving." });
       } catch (error) {
@@ -368,7 +368,7 @@ const Support = () => {
         emergencyMode: sosActive,
         preferredLanguage: supportLanguage,
         patientProfileId: selectedPatientId
-      });
+      }, { timeout: 120000 });
 
       if (data && data.messages) {
         setConversation(data);
@@ -380,7 +380,7 @@ const Support = () => {
             {
               id: `ai-${Date.now()}`,
               senderType: "AI",
-              senderName: "Assistant Clinique RAG · NeuralConsult",
+              senderName: "Assistant IA · NeuralConsult",
               content: doctorMode
                 ? (isDirective
                     ? `🧠 Directive clinique intégrée au profil patient : « ${content} ». L'agent RAG ajustera ses prochaines interactions selon ces consignes.`
@@ -985,7 +985,7 @@ const Support = () => {
                       ? (doctorMode ? (conversation?.patientName || item.senderName || "Karim Benali") : "Vous")
                       : isDoctorSender
                       ? (item.senderName || user?.fullName || "Dr. Ayman Tantani (Tabacologue)")
-                      : "Assistant Clinique RAG · NeuralConsult";
+                      : "Assistant IA · NeuralConsult";
 
                     const isSosMessage = isPatient && (
                       (item.content || "").includes("SOS") ||
@@ -1048,7 +1048,7 @@ const Support = () => {
                               )}
                               {isAi && (
                                 <span className="badge bg-info-subtle text-info border border-info-subtle rounded-pill x-small px-2 py-0.5 fw-semibold">
-                                  📚 Guidelines HAS Sevrage (2024)
+                                  🧠 Soutien Psy-RAG 24/7
                                 </span>
                               )}
                               {isDoctorSender && (

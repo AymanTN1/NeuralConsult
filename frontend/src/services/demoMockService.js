@@ -2801,19 +2801,23 @@ export const handleDemoMockRequest = (url, method = "GET", payload = null) => {
     if (url.includes("/api/support/current/messages") || url.includes("/api/support/doctor/patients")) {
       const activePatient = getDemoUserByEmail(activeDemoEmail) || DEMO_USERS.patient1;
       const userMessage = payload?.message || "Conseil clinique";
+      const lowerMessage = userMessage.toLowerCase();
       const isEmergency = Boolean(
         payload?.emergencyMode ||
-        userMessage.toLowerCase().includes("sos") ||
-        userMessage.toLowerCase().includes("envie") ||
-        userMessage.toLowerCase().includes("craquer") ||
-        userMessage.toLowerCase().includes("fumer")
+        lowerMessage.includes("sos") ||
+        lowerMessage.includes("envie") ||
+        lowerMessage.includes("craquer") ||
+        lowerMessage.includes("fumer")
       );
+      const isStress = /stress|anxi|angois|tendu|détendre|detendre|panique/.test(lowerMessage);
 
       const aiReply = isDoctor
         ? `Consigne médicale enregistrée : « ${userMessage} ». L'assistant IA intègre cette directive au protocole du patient.`
         : isEmergency
-        ? `🚨 ${activePatient.firstName || "Cher patient"}, asseyez-vous immédiatement et restez avec moi ! Prenez votre substitut nicotinique oral (gomme 2mg ou spray) tout de suite. Respirez lentement selon la méthode 4-7-8 : inspirez 4 secondes, bloquez 7 secondes, expirez 8 secondes. Votre pic de manque physique va chuter d'ici 3 minutes. Le Dr. Tantani a été notifié de votre alerte d'urgence en temps réel.`
-        : `Je vous entends parfaitement. Vous avez déjà accompli un beau parcours : cette envie est temporaire et va disparaître rapidement. Prenez 3 inspirations lentes en cohérence cardiaque 4-7-8. Je reste à vos côtés !`;
+        ? `🚨 ${activePatient.firstName || "Cher patient"}, asseyez-vous immédiatement et restez avec moi ! Prenez votre substitut nicotinique oral (gomme 2mg ou spray) tout de suite. Respirez lentement avec la méthode 4-7-8 : inspirez 4 secondes, bloquez 7 secondes, expirez 8 secondes. Votre pic de manque physique va chuter d'ici 3 minutes. Le Dr. Tantani a été notifié de votre alerte d'urgence en temps réel.`
+        : isStress
+        ? `Je vous entends, et ce que vous ressentez est normal dans un sevrage. Prenons quelques instants pour faire baisser la tension : inspirez 4 secondes par le nez, expirez 6 secondes par la bouche, pendant 3 à 5 minutes. Qu'est-ce qui vous pèse le plus en ce moment ?`
+        : `Je vous entends parfaitement. Vous avez déjà accompli un beau parcours : l'envie est temporaire et va redescendre en quelques minutes. Respirez lentement, inspirez 4 secondes et expirez 6 secondes, cinq fois. Je reste à vos côtés !`;
 
       const newMsg = { id: `msg-${Date.now() - 50}`, senderType: isDoctor ? "DOCTOR" : "PATIENT", content: userMessage, createdAt: new Date().toISOString() };
       const aiMsg = { id: `msg-${Date.now()}`, senderType: "AI", content: aiReply, createdAt: new Date().toISOString(), riskLevel: isEmergency ? "CRITICAL" : "LOW" };

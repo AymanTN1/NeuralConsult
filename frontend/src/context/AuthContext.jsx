@@ -4,15 +4,25 @@ import { getDemoUserByEmail } from "../services/demoMockService";
 
 const AuthContext = createContext(null);
 
+const DEMO_TOKEN_PREFIX = "demo_jwt_token_";
+
+const isOfflineDemoSession = (demoEmail) => {
+  if (!demoEmail || typeof window === "undefined") return false;
+  const token = localStorage.getItem("nc_token");
+  return !token || token.startsWith(DEMO_TOKEN_PREFIX);
+};
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const fetchMe = async () => {
-    // 1. Check if mock demo session is saved in localStorage
+    // 1. Offline demo session: only when the real API was unreachable and a
+    // local fallback token was issued. A successful backend login must not be
+    // forced into mock mode, otherwise live AI/RAG routes are never called.
     const savedDemoEmail = typeof window !== "undefined" ? localStorage.getItem("nc_active_demo_email") : null;
-    if (savedDemoEmail) {
+    if (savedDemoEmail && isOfflineDemoSession(savedDemoEmail)) {
       const demoUser = getDemoUserByEmail(savedDemoEmail);
       if (demoUser) {
         setUser(demoUser);
@@ -24,6 +34,11 @@ export const AuthProvider = ({ children }) => {
 
     try {
       const { data } = await api.get("/api/me");
+      // Migrate old sessions where the demo flag was set even though a real
+      // backend token was available.
+      if (typeof window !== "undefined" && savedDemoEmail) {
+        localStorage.removeItem("nc_active_demo_email");
+      }
       const demoFallback = data?.email ? getDemoUserByEmail(data.email) : null;
       const finalUser = demoFallback
         ? {
@@ -50,6 +65,19 @@ export const AuthProvider = ({ children }) => {
       setError(null);
       return finalUser;
     } catch (err) {
+      // If the backend becomes unreachable while a demo account is saved,
+      // keep the local demo fallback usable.
+      if (savedDemoEmail) {
+        const demoUser = getDemoUserByEmail(savedDemoEmail);
+        if (demoUser) {
+          if (typeof window !== "undefined") {
+            localStorage.setItem("nc_token", `${DEMO_TOKEN_PREFIX}${demoUser.id}`);
+          }
+          setUser(demoUser);
+          setError(null);
+          return demoUser;
+        }
+      }
       setUser(null);
       return null;
     } finally {
@@ -66,19 +94,22 @@ export const AuthProvider = ({ children }) => {
 
     try {
       const { data } = await api.post("/api/auth/login", { email, password });
-      if (demoUser) {
-        localStorage.setItem("nc_active_demo_email", email);
+      if (typeof window !== "undefined") {
+        // Real backend login: use live APIs (including AI/RAG) instead of mock.
+        localStorage.removeItem("nc_active_demo_email");
       }
       await fetchMe();
       return data;
     } catch (err) {
       // If network fails or API is offline on Vercel, activate high-fidelity demo mock session!
       if (demoUser) {
-        localStorage.setItem("nc_active_demo_email", email);
-        localStorage.setItem("nc_token", "demo_jwt_token_" + demoUser.id);
+        if (typeof window !== "undefined") {
+          localStorage.setItem("nc_active_demo_email", email);
+          localStorage.setItem("nc_token", `${DEMO_TOKEN_PREFIX}${demoUser.id}`);
+        }
         setUser(demoUser);
         setError(null);
-        return { accessToken: "demo_jwt_token_" + demoUser.id, user: demoUser, roles: demoUser.roles };
+        return { accessToken: `${DEMO_TOKEN_PREFIX}${demoUser.id}`, user: demoUser, roles: demoUser.roles };
       }
       throw err;
     }
