@@ -28,6 +28,9 @@ export const AuthProvider = ({ children }) => {
         setUser(demoUser);
         setError(null);
         setLoading(false);
+        // The backend may have been asleep when the demo session started.
+        // If it comes back, try to upgrade to a real session automatically.
+        void tryRecoverLiveSession(savedDemoEmail);
         return demoUser;
       }
     }
@@ -88,6 +91,25 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     fetchMe();
   }, []);
+
+  const tryRecoverLiveSession = async (email) => {
+    try {
+      const { data } = await api.post(
+        "/api/auth/login",
+        { email, password: "password" },
+        { timeout: 20000, skipDemoMock: true }
+      );
+      if (typeof window !== "undefined") {
+        if (data?.accessToken) {
+          localStorage.setItem("nc_token", data.accessToken);
+        }
+        localStorage.removeItem("nc_active_demo_email");
+      }
+      await fetchMe();
+    } catch (_) {
+      // Backend still unreachable: stay in offline demo mode.
+    }
+  };
 
   const login = async (email, password) => {
     const demoUser = getDemoUserByEmail(email);

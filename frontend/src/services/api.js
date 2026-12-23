@@ -5,7 +5,7 @@ import { handleDemoMockRequest } from "./demoMockService";
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || (typeof window !== "undefined" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1" ? "" : "http://localhost:8080"),
   withCredentials: true,
-  timeout: 8000
+  timeout: 60000
 });
 
 // Attach JWT token from localStorage to every outgoing request

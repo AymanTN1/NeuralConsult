@@ -897,7 +897,7 @@ export const createDemoDossier = (patientProfileId) => {
       ]
     : [
         { id: "msg-1", senderType: "PATIENT", senderName: patient.patientName || "Youssef El Fassi", content: "Bonjour, j'ai parfois un léger craving après le repas du midi. Que me conseillez-vous ?", createdAt: new Date(Date.now() - 3600000 * 5).toISOString() },
-        { id: "msg-2", senderType: "AI", senderName: "Compagnon IA NeuralConsult", content: "Bonjour Youssef ! C'est un déclencheur classique lié au rituel post-prandial. Prenez une gomme 2mg immédiatement après le repas, buvez un grand verre d'eau fraîche et faites 2 minutes de cohérence cardiaque 4-7-8.", createdAt: new Date(Date.now() - 3600000 * 4.9).toISOString() },
+        { id: "msg-2", senderType: "AI", senderName: "Compagnon IA NeuralConsult", content: "Bonjour Youssef ! C'est un déclencheur classique lié au rituel post-prandial. Prenez une gomme 2mg immédiatement après le repas, buvez un grand verre d'eau fraîche et faites 2 minutes de respiration lente (inspirez 4 secondes, expirez 6 secondes).", createdAt: new Date(Date.now() - 3600000 * 4.9).toISOString() },
         { id: "msg-3", senderType: "PATIENT", senderName: patient.patientName || "Youssef El Fassi", content: "Merci beaucoup, la respiration m'a fait énormément de bien, l'envie est passée !", createdAt: new Date(Date.now() - 3600000 * 4).toISOString() },
         { id: "msg-4", senderType: "AI", senderName: "Compagnon IA NeuralConsult", content: "Bravo Youssef ! Chaque vague surmontée renforce votre cerveau contre la nicotine. Continuez comme cela !", createdAt: new Date(Date.now() - 3600000 * 3.9).toISOString() }
       ];
@@ -2823,9 +2823,10 @@ export const handleDemoMockRequest = (url, method = "GET", payload = null) => {
       const aiMsg = { id: `msg-${Date.now()}`, senderType: "AI", content: aiReply, createdAt: new Date().toISOString(), riskLevel: isEmergency ? "CRITICAL" : "LOW" };
 
       // Persist to demo storage
+      const storedKey = `nc_demo_conv_${activePatient.email}`;
+      let existing = [];
       try {
-        const storedKey = `nc_demo_conv_${activePatient.email}`;
-        const existing = JSON.parse(localStorage.getItem(storedKey) || "[]");
+        existing = JSON.parse(localStorage.getItem(storedKey) || "[]");
         existing.push(newMsg, aiMsg);
         localStorage.setItem(storedKey, JSON.stringify(existing));
 
@@ -2846,12 +2847,15 @@ export const handleDemoMockRequest = (url, method = "GET", payload = null) => {
         }
       } catch (e) {}
 
+      const dossier = createDemoDossier(activePatient.id || activePatient.patientProfile?.id);
+      const baseMessages = dossier.supportConversation?.messages || [];
       return {
+        ...dossier.supportConversation,
         id: "conv-live",
         patientName: activePatient.fullName,
         latestRiskLevel: isEmergency ? "CRITICAL" : "FAIBLE",
         latestSummary: isEmergency ? "🚨 Urgence SOS Envie en cours" : "Accompagnement continu actif",
-        messages: [newMsg, aiMsg]
+        messages: [...baseMessages, ...existing]
       };
     }
 
