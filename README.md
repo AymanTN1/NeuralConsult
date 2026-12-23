@@ -19,43 +19,20 @@
 
 ## 📑 Sommaire
 
-1. [Pitch en 30 secondes](#-pitch-en-30-secondes)
-2. [Conception : problème, solution, cas d'utilisation](#-conception--problème-solution-cas-dutilisation)
-3. [Architecture globale & arborescence](#-architecture-globale--arborescence)
-4. [Comprendre le RAG sans jargon](#-comprendre-le-rag-sans-jargon)
-5. [Vue d'ensemble du Multi-RAG NeuralConsult](#-vue-densemble-du-multi-rag-neuralconsult)
-6. [Deep dive 1 — RAG clinique conversationnel hybride](#-deep-dive-1--rag-clinique-conversationnel-hybride)
-7. [Deep dive 2 — ChromaDB, ingestion & embeddings](#-deep-dive-2--chromadb-ingestion--embeddings)
-8. [Deep dive 3 — Multi-RAG métier déterministe](#-deep-dive-3--multi-rag-métier-déterministe)
-9. [Deep dive 4 — Communication RAG ↔ LLM & garde-fous](#-deep-dive-4--communication-rag--llm--garde-fous)
-10. [Flux API : Frontend → Spring Boot → FastAPI → RAG](#-flux-api--frontend--spring-boot--fastapi--rag)
-11. [Corpus de documents utilisés](#-corpus-de-documents-utilisés)
-12. [Qualité, tests & démo live](#-qualité-tests--démo-live)
-13. [Améliorations apportées & roadmap](#-améliorations-apportées--roadmap)
-14. [Installation, configuration & commandes](#-installation-configuration--commandes)
-15. [Annexes : schéma DB, API, glossaire](#-annexes)
-
----
-
-## 🎯 Pitch en 30 secondes
-
-**NeuralConsult Sevrage** est une plateforme d'accompagnement clinique pour le sevrage tabagique :
-
-- **Le patient** remplit une évaluation clinique (Fagerström, HAD, EPICES, HONC, CAGE), suit son journal quotidien, déclenche un **SOS craving**, discute 24/7 avec un assistant de soutien (FR / Darija / EN, texte ou voix).
-- **Le médecin** consulte un dossier clinique enrichi par l'IA : synthèses de notes médicales, résumés de phases, 3 plans candidats (intensif / équilibré / long terme), alertes, et surtout un **assistant clinique RAG** qui répond aux questions de tabacologie **avec sources citées**.
-- **La couche IA** (FastAPI) ne se contente pas d'appeler un LLM : elle **retrouve d'abord les bons extraits** dans 5 référentiels médicaux PDF + PubMed + bases de connaissances métier, puis **contraint le LLM à citer ses sources** et **filtre les sources retournées** en post-traitement.
-
-**Ce que démontre le projet côté RAG :**
-
-| Brique | Implémentation réelle |
-|---|---|
-| Vectorisation | **Gemini `gemini-embedding-001`** (3072 dimensions), embeddings **batchés** |
-| Base vectorielle | **ChromaDB** persistante (`ai-service/app/knowledge_db`, **399 chunks**) |
-| Retrieval | **Hybride** : sémantique Chroma + lexical PDF + **PubMed live** |
-| LLM | **Groq** (`qwen/qwen3.8-27b`) via API OpenAI-compatible, fallback **Gemini** (`gemini-3.5-flash-lite`) |
-| Orchestration | FastAPI async, prompts JSON mode, post-traitement des citations `[ID]` |
-| Multi-RAG | 4 domaines métier déterministes (Question, Psy, Notes, Clinical-Intel) + RAG clinique conversationnel |
-| Garde-fous | Fallback multi-niveaux, validation de citations, quality gate des notes, alertes SOS |
+1. [Conception : problème, solution, cas d'utilisation](#-conception--problème-solution-cas-dutilisation)
+2. [Architecture globale & arborescence](#-architecture-globale--arborescence)
+3. [Comprendre le RAG sans jargon](#-comprendre-le-rag-sans-jargon)
+4. [Vue d'ensemble du Multi-RAG NeuralConsult](#-vue-densemble-du-multi-rag-neuralconsult)
+5. [Deep dive 1 — RAG clinique conversationnel hybride](#-deep-dive-1--rag-clinique-conversationnel-hybride)
+6. [Deep dive 2 — ChromaDB, ingestion & embeddings](#-deep-dive-2--chromadb-ingestion--embeddings)
+7. [Deep dive 3 — Multi-RAG métier déterministe](#-deep-dive-3--multi-rag-métier-déterministe)
+8. [Deep dive 4 — Communication RAG ↔ LLM & garde-fous](#-deep-dive-4--communication-rag--llm--garde-fous)
+9. [Flux API : Frontend → Spring Boot → FastAPI → RAG](#-flux-api--frontend--spring-boot--fastapi--rag)
+10. [Corpus de documents utilisés](#-corpus-de-documents-utilisés)
+11. [Qualité, tests & démo live](#-qualité-tests--démo-live)
+12. [Améliorations apportées & roadmap](#-améliorations-apportées--roadmap)
+13. [Installation, configuration & commandes](#-installation-configuration--commandes)
+14. [Annexes : schéma DB, API, glossaire](#-annexes)
 
 ---
 
